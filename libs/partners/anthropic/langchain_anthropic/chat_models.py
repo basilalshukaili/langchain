@@ -1922,7 +1922,10 @@ class ChatAnthropic(BaseChatModel):
         if not tool_choice:
             pass
         elif isinstance(tool_choice, dict):
-            kwargs["tool_choice"] = tool_choice
+            # Copy defensively so later mutations (e.g. adding
+            # disable_parallel_tool_use below) don't leak into the caller's
+            # original dict if they reuse it across calls.
+            kwargs["tool_choice"] = {**tool_choice}
         elif isinstance(tool_choice, str) and tool_choice in ("any", "auto"):
             kwargs["tool_choice"] = {"type": tool_choice}
         elif isinstance(tool_choice, str):

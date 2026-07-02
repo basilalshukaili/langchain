@@ -1571,6 +1571,47 @@ def test_anthropic_bind_tools_tool_choice() -> None:
     }
 
 
+def test_bind_tools_does_not_mutate_tool_choice_dict() -> None:
+    """`bind_tools` should not mutate a caller-provided `tool_choice` dict.
+
+    Regression test: passing `parallel_tool_calls=False` alongside a dict
+    `tool_choice` used to add `disable_parallel_tool_use` directly onto the
+    caller's dict, leaking into any later reuse of that same object.
+    """
+    chat_model = ChatAnthropic(  # type: ignore[call-arg, call-arg]
+        model=MODEL_NAME,
+        anthropic_api_key="secret-api-key",
+    )
+    tool_choice = {"type": "tool", "name": "GetWeather"}
+
+    chat_model_with_tools = chat_model.bind_tools(
+        [GetWeather],
+        tool_choice=tool_choice,
+        parallel_tool_calls=False,
+    )
+
+    # The caller's original dict must be untouched.
+    assert tool_choice == {"type": "tool", "name": "GetWeather"}
+
+    # The bound kwargs should still reflect the disabled parallel tool use.
+    assert cast("RunnableBinding", chat_model_with_tools).kwargs["tool_choice"] == {
+        "type": "tool",
+        "name": "GetWeather",
+        "disable_parallel_tool_use": True,
+    }
+
+    # Reusing the same dict for a second bind_tools call (without forcing
+    # parallel_tool_calls) should not see the flag leak in from the first call.
+    chat_model_with_tools_2 = chat_model.bind_tools(
+        [GetWeather],
+        tool_choice=tool_choice,
+    )
+    assert cast("RunnableBinding", chat_model_with_tools_2).kwargs["tool_choice"] == {
+        "type": "tool",
+        "name": "GetWeather",
+    }
+
+
 def test_fine_grained_tool_streaming_beta() -> None:
     """Test that fine-grained tool streaming beta can be enabled."""
     # Test with betas parameter at initialization

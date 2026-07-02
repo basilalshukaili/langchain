@@ -181,6 +181,39 @@ def test_default_add_texts(vs_class: type[VectorStore]) -> None:
 @pytest.mark.parametrize(
     "vs_class", [CustomAddTextsVectorstore, CustomAddDocumentsVectorstore]
 )
+def test_default_add_texts_with_generator_input(vs_class: type[VectorStore]) -> None:
+    """Regression test: generator inputs should not be silently dropped.
+
+    A generator is a single-pass iterable. The default `add_texts`
+    materializes it into `texts_` to validate the `metadatas` length, but
+    must build `Document` objects from that same materialized sequence
+    instead of re-iterating the (now exhausted) original `texts` iterable.
+    """
+    store = vs_class()
+
+    ids_ = store.add_texts(text for text in ["hello", "world"])
+    assert len(ids_) == 2
+    assert store.get_by_ids(ids_) == [
+        Document(id=ids_[0], page_content="hello"),
+        Document(id=ids_[1], page_content="world"),
+    ]
+
+    # Generator input together with explicit metadatas and ids
+    ids_2 = store.add_texts(
+        (text for text in ["foo", "bar"]),
+        metadatas=[{"foo": "bar"}] * 2,
+        ids=["3", "4"],
+    )
+    assert ids_2 == ["3", "4"]
+    assert store.get_by_ids(ids_2) == [
+        Document(id="3", page_content="foo", metadata={"foo": "bar"}),
+        Document(id="4", page_content="bar", metadata={"foo": "bar"}),
+    ]
+
+
+@pytest.mark.parametrize(
+    "vs_class", [CustomAddTextsVectorstore, CustomAddDocumentsVectorstore]
+)
 async def test_default_aadd_documents(vs_class: type[VectorStore]) -> None:
     """Test delegation to the synchronous method."""
     store = vs_class()
@@ -233,6 +266,39 @@ async def test_default_aadd_texts(vs_class: type[VectorStore]) -> None:
     assert await store.aget_by_ids(ids_2) == [
         Document(id=ids_2[0], page_content="foo", metadata={"foo": "bar"}),
         Document(id=ids_2[1], page_content="bar", metadata={"foo": "bar"}),
+    ]
+
+
+@pytest.mark.parametrize(
+    "vs_class", [CustomAddTextsVectorstore, CustomAddDocumentsVectorstore]
+)
+async def test_default_aadd_texts_with_generator_input(
+    vs_class: type[VectorStore],
+) -> None:
+    """Regression test: generator inputs should not be silently dropped.
+
+    Same issue as `test_default_add_texts_with_generator_input`, but for the
+    async `aadd_texts` path.
+    """
+    store = vs_class()
+
+    ids_ = await store.aadd_texts(text for text in ["hello", "world"])
+    assert len(ids_) == 2
+    assert await store.aget_by_ids(ids_) == [
+        Document(id=ids_[0], page_content="hello"),
+        Document(id=ids_[1], page_content="world"),
+    ]
+
+    # Generator input together with explicit metadatas and ids
+    ids_2 = await store.aadd_texts(
+        (text for text in ["foo", "bar"]),
+        metadatas=[{"foo": "bar"}] * 2,
+        ids=["3", "4"],
+    )
+    assert ids_2 == ["3", "4"]
+    assert await store.aget_by_ids(ids_2) == [
+        Document(id="3", page_content="foo", metadata={"foo": "bar"}),
+        Document(id="4", page_content="bar", metadata={"foo": "bar"}),
     ]
 
 
